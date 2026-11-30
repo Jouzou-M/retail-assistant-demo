@@ -166,7 +166,7 @@
     main { padding: 14px 12px 4px; gap: 14px; }
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .kpi .value { font-size: 22px; }
-    .assistant { height: 560px; }
+    .assistant { height: 480px; }
     .two { grid-template-columns: minmax(0, 1fr); }
     .pad { padding: 14px; }
     .msgs, .chips, form.ask { padding-left: 14px; padding-right: 14px; }
@@ -417,11 +417,11 @@ function renderKpis(o) {
 }
 
 function renderChart(o) {
-  const W = 420, H = 230, padL = 46, padB = 28, padT = 10;
+  const W = 420, H = o.group ? 244 : 230, padL = 46, padB = o.group ? 42 : 28, padT = 10;
   let labels, values, targets;
   if (o.group) {
     $("chartTitle").textContent = "Each outlet against its target";
-    labels = ["Fashion DT", "Fashion WM", "Café", "Burger", "Lifestyle", "Bakery"];
+    labels = ["Fashion|Downtown", "Fashion|Mall", "Café|Downtown", "Burger|Mall", "Home|Hills", "Bakery|Airport"];
     values = OUTLETS.map(x => x.sales / x.target * 100);
     targets = OUTLETS.map(() => 100);
   } else {
@@ -440,10 +440,10 @@ function renderChart(o) {
   values.forEach((v, i) => {
     const x = padL + slot * i + (slot - bw) / 2;
     const under = v < targets[i];
-    svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${under ? "#202C2A" : "#2F7A55"}"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23D85437%27/%3E%3Ctext x=%2716%27 y=%2721%27 font-family=%27Arial%27 font-weight=%27bold%27 font-size=%2713%27 fill=%27white%27 text-anchor=%27middle%27%3ERG%3C/text%3E%3C/svg%3E">
-<title>${labels[i]}: ${o.group ? Math.round(v) + "% of target" : money(v)}</title></rect>`;
+    svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${under ? "#202C2A" : "#2F7A55"}"><title>${labels[i].replace("|", " · ")}: ${o.group ? Math.round(v) + "% of target" : money(v)}</title></rect>`;
     svg += `<line x1="${x - 5}" x2="${x + bw + 5}" y1="${y(targets[i])}" y2="${y(targets[i])}" stroke="#D85437" stroke-width="2.5"/>`;
-    svg += `<text x="${x + bw / 2}" y="${H - 8}" font-size="12" text-anchor="middle" fill="#63736C">${esc(labels[i])}</text>`;
+    const [l1, l2] = labels[i].split("|"), cx = x + bw / 2;
+    svg += `<text x="${cx}" y="${l2 ? H - 22 : H - 8}" font-size="12" text-anchor="middle" fill="#63736C">${esc(l1)}${l2 ? `<tspan x="${cx}" dy="14" font-size="11">${esc(l2)}</tspan>` : ""}</text>`;
   });
   svg += `</svg>`;
   $("chart").innerHTML = svg;
