@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retail Performance Assistant · Retail Group</title>
+<meta name="description" content="INFO200 prototype: an AI assistant that reads outlet performance data, explains gaps against target and drafts management reports. Fictional data.">
+<style>
+  :root {
+    --ink: #172525; --ink2: #202C2A; --muted: #63736C; --line: #D5DAD5; --sage: #D8E1D8;
+    --paper: #F4F0E8; --card: #FFFFFF; --accent: #D85437; --accent-dark: #B65D4E;
+    --good: #2F7A55; --good-bg: #E3EFE7; --bad-bg: #FBE7E1; --warn: #9A6A12; --warn-bg: #F8EED6;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Aptos", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Header */
+  header {
+    background: var(--ink); color: #fff; padding: 14px 24px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .mark {
+    width: 38px; height: 38px; border-radius: 9px; background: var(--accent);
+    display: grid; place-items: center; font-weight: 800; letter-spacing: .5px; font-size: 14px; flex: none;
+  }
+  .titles { min-width: 0; }
+  .titles h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  .titles p { margin: 0; font-size: 12.5px; color: #B8C4BE; }
+  .pill {
+    margin-left: auto; font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid #3C4B47; color: #D8E1D8; white-space: nowrap;
+  }
+
+  /* Layout */
+  main {
+    max-width: 1320px; margin: 0 auto; padding: 20px 24px 8px;
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr); gap: 20px; align-items: start;
+  }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 12px; font-weight: 700; }
+  .pad { padding: 16px 18px; }
+  .dash { display: grid; gap: 16px; min-width: 0; }
+
+  /* Outlet picker */
+  .picker { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .picker label { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .select-wrap { position: relative; flex: 1 1 260px; max-width: 420px; }
+  .select-wrap select {
+    width: 100%; appearance: none; -webkit-appearance: none; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 38px 10px 12px; font-weight: 600; cursor: pointer;
+  }
+  .select-wrap::after {
+    content: ""; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -6px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); pointer-events: none;
+  }
+  .period { font-size: 13px; color: var(--muted); }
+
+  /* KPI tiles */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kpi { padding: 14px 16px; }
+  .kpi .label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .kpi .value { font-size: 25px; font-weight: 750; margin-top: 4px; letter-spacing: -.3px; }
+  .kpi .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .bar { height: 6px; background: var(--sage); border-radius: 99px; margin-top: 10px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--ink2); border-radius: 99px; }
+  .neg { color: var(--accent); }
+  .pos { color: var(--good); }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+  .tag.bad { background: var(--bad-bg); color: var(--accent-dark); }
+  .tag.ok { background: var(--good-bg); color: var(--good); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+
+  /* Chart and table */
+  .two { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--ink2); }
+  .legend span.t::before { background: var(--accent); height: 2px; vertical-align: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 0 8px; white-space: nowrap; }
+  th:not(:first-child), td:not(:first-child) { padding-left: 12px; white-space: nowrap; }
+  td { padding: 8px 0; border-top: 1px solid var(--sage); }
+  th:not(:first-child), td:not(:first-child) { text-align: right; }
+
+  /* Actions tracker */
+  .tracker-empty { color: var(--muted); font-size: 13.5px; margin: 0; }
+  .act { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--sage); align-items: center; }
+  .act:first-of-type { border-top: 0; padding-top: 0; }
+  .act .what { font-size: 13.5px; font-weight: 600; }
+  .act .who { font-size: 12.5px; color: var(--muted); }
+  .steps { display: flex; gap: 4px; grid-column: 1 / -1; }
+  .steps i { flex: 1; height: 4px; border-radius: 99px; background: var(--sage); }
+  .steps i.on { background: var(--good); }
+
+  /* Buttons */
+  .btn {
+    border: 1px solid var(--ink2); background: var(--ink2); color: #fff; border-radius: 9px;
+    padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: #000; }
+  .btn.ghost { background: transparent; color: var(--ink2); }
+  .btn.ghost:hover { background: var(--sage); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn:focus-visible, .chip:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Assistant */
+  .assistant { position: sticky; top: 16px; display: flex; flex-direction: column; height: calc(100vh - 110px); min-height: 560px; max-height: 860px; overflow: hidden; }
+  .a-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
+  .bot { width: 34px; height: 34px; border-radius: 50%; background: var(--ink2); color: #fff; display: grid; place-items: center; flex: none; }
+  .bot svg { width: 18px; height: 18px; }
+  .a-head b { display: block; font-size: 15px; }
+  .a-head small { color: var(--muted); font-size: 12.5px; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: inline-block; margin-right: 5px; vertical-align: 1px; }
+  .msgs { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+  .msg { max-width: 92%; font-size: 14px; }
+  .msg.me { align-self: flex-end; background: var(--ink2); color: #fff; padding: 9px 13px; border-radius: 14px 14px 4px 14px; }
+  .msg.ai { align-self: flex-start; background: #F6F8F6; border: 1px solid var(--sage); padding: 12px 14px; border-radius: 14px 14px 14px 4px; }
+  .msg.ai p { margin: 0 0 8px; }
+  .msg.ai p:last-child { margin-bottom: 0; }
+  .msg.ai ul { margin: 0 0 8px; padding-left: 18px; }
+  .msg.ai li { margin: 3px 0; }
+  .msg.ai h3 { font-size: 13px; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .msg.ai h3:first-child { margin-top: 0; }
+  .note { font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; }
+  .thinking { font-size: 12.5px; color: var(--muted); display: grid; gap: 4px; }
+  .thinking div { opacity: .35; transition: opacity .2s; }
+  .thinking div.done { opacity: 1; }
+  .thinking div.done::before { content: "✓ "; color: var(--good); font-weight: 700; }
+  .thinking div:not(.done)::before { content: "• "; }
+  .sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sources span { font-size: 11.5px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; color: var(--muted); }
+  .msg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chips { display: flex; gap: 8px; padding: 10px 18px 4px; overflow-x: auto; scrollbar-width: thin; flex: none; }
+  .chip {
+    flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 6px 12px;
+    font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--ink2); }
+  form.ask { display: flex; gap: 8px; padding: 10px 18px 16px; flex: none; }
+  form.ask input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+  form.ask .btn { padding: 10px 16px; }
+
+  footer { max-width: 1320px; margin: 0 auto; padding: 8px 24px 28px; font-size: 12.5px; color: var(--muted); }
+
+  /* Narrower screens */
+  @media (min-width: 721px) { .chips { flex-wrap: wrap; overflow: visible; } }
+  @media (max-width: 1080px) {
+    /* One column: the assistant comes straight after the headline figures. */
+    main { display: flex; flex-direction: column; align-items: stretch; }
+    .dash { display: contents; }
+    .picker { order: 1; } .kpis { order: 2; } .assistant { order: 3; } .two { order: 4; } .tracker-card { order: 5; }
+    .assistant { position: static; height: 640px; min-height: 0; }
+  }
+  @media (max-width: 720px) {
+    header { padding: 12px 16px; }
+    .pill { margin-left: 0; }
+    main { padding: 14px 12px 4px; gap: 14px; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi .value { font-size: 22px; }
+    .assistant { height: 560px; }
+    .two { grid-template-columns: minmax(0, 1fr); }
+    .pad { padding: 14px; }
+    .msgs, .chips, form.ask { padding-left: 14px; padding-right: 14px; }
+    footer { padding: 6px 14px 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .msgs { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark" aria-hidden="true">RG</div>
+  <div class="titles">
+    <h1>Retail Performance Assistant</h1>
+    <p>Retail Group · Performance reporting · November 2026</p>
+  </div>
+  <span class="pill">Prototype · fictional data</span>
+</header>
+
+<main>
+  <section class="dash" aria-label="Performance dashboard">
+    <div class="card pad picker">
+      <label for="outlet">Outlet</label>
+      <div class="select-wrap">
+        <select id="outlet"></select>
+      </div>
+      <span class="period">Month to date · 1 to 28 Nov</span>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="two">
+      <div class="card pad chart">
+        <h2 id="chartTitle">Weekly sales vs target</h2>
+        <div id="chart"></div>
+        <div class="legend" id="legend"><span>Actual sales</span><span class="t">Target</span></div>
+      </div>
+      <div class="card pad">
+        <h2 id="tableTitle">Sales by category</h2>
+        <table id="table"></table>
+      </div>
+    </div>
+
+    <div class="card pad tracker-card">
+      <h2>Actions for approval</h2>
+      <div id="tracker"><p class="tracker-empty">No actions yet. Ask the assistant a question, then send its suggestions to a department to check.</p></div>
+    </div>
+  </section>
+
+  <section class="card assistant" aria-label="AI assistant">
+    <div class="a-head">
+      <div class="bot" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+      </div>
+      <div>
+        <b>Assistant</b>
+        <small><span class="live"></span>Reads approved ERP data · suggests, never decides</small>
+      </div>
+    </div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="ask" id="ask">
+      <input id="q" autocomplete="off" placeholder="Ask about sales, stock, marketing or reports…" aria-label="Ask the assistant">
+      <button class="btn" type="submit">Ask</button>
+    </form>
+  </section>
+</main>
+
+<footer>
+  INFO200 · Part 3 prototype for Retail Group. All figures are fictional. The assistant reads the figures above and writes its answers in this page; it does not connect to any live company system. It suggests; departments validate and managers approve.
+</footer>
+
+<script>
+"use strict";
+
+// ---------- Fictional data: one month (1 to 28 Nov 2026), four weeks ----------
+const OUTLETS = [
+  {
+    id: "fashion-downtown", name: "Downtown · Fashion", type: "Fashion",
+    sales: 88000, target: 100000, lastYear: 94000,
+    weekly: [24500, 22800, 20900, 19800],
+    categories: [["Women's ready-to-wear", 34000, 36000], ["Menswear", 21000, 26000], ["Denim", 18000, 24000], ["Accessories", 15000, 14000]],
+    lowStock: [["Slim-fit jeans, sizes 30 to 34", 6, 22], ["Basic white T-shirt, M and L", 9, 30], ["Linen shirt, navy", 4, 12], ["Leather belt, brown", 5, 9]],
+    slow: [],
+    campaign: { name: "Autumn denim (Instagram)", dates: "3 to 23 Nov", spend: 3500, reach: 41000, reachPlan: 60000, sales: 6200, salesPlan: 11000 },
+    expenses: [18200, 18000], reports: [4, 4], issues: [],
+    drivers: [
+      "Denim is the biggest shortfall (−25%), and the best-selling jeans sizes have been low on stock since week 2. Customers may be leaving without buying.",
+      "Sales fell every week (from $24,500 to $19,800), which fits a stock problem that is getting worse rather than one bad week.",
+      "The denim campaign reached 32% fewer people than planned, so fewer shoppers were brought in to begin with."
+    ],
+    checks: [["Inventory", "Confirm stock levels and the next delivery date for jeans sizes 30 to 34"], ["Marketing", "Review why the denim campaign's reach fell short of plan"], ["Outlet team", "Check footfall and staffing for weeks 3 and 4"]],
+    lastYearNote: "Last November had a full denim range in stock and a larger campaign budget ($5,000)."
+  },
+  {
+    id: "fashion-waterfront", name: "Waterfront Mall · Fashion", type: "Fashion",
+    sales: 106000, target: 100000, lastYear: 97000,
+    weekly: [24200, 25600, 27100, 29100],
+    categories: [["Women's ready-to-wear", 41000, 38000], ["Menswear", 27000, 26000], ["Footwear", 23000, 21000], ["Accessories", 15000, 15000]],
+    lowStock: [["White sneakers, sizes 41 to 43", 11, 14]],
+    slow: [],
+    campaign: { name: "Black Friday preview (email + in-mall)", dates: "16 to 28 Nov", spend: 2800, reach: 52000, reachPlan: 45000, sales: 14600, salesPlan: 9000 },
+    expenses: [17600, 18000], reports: [4, 4], issues: [],
+    drivers: [
+      "Sales grew every week, from $24,200 to $29,100, with the strongest week just before Black Friday.",
+      "The Black Friday preview campaign brought in $14,600 of sales against $9,000 expected.",
+      "Women's ready-to-wear and footwear are both ahead of their targets."
+    ],
+    checks: [["Inventory", "Reorder white sneakers before Black Friday weekend"], ["Marketing", "Share the preview campaign's set-up with the other fashion outlets"]],
+    lastYearNote: "The mall's footfall is up on last year, and this year's campaign started a week earlier."
+  },
+  {
+    id: "cafe-downtown", name: "Downtown · Café", type: "Food & beverage",
+    sales: 41200, target: 42500, lastYear: 39800,
+    weekly: [10400, 10100, 10500, 10200],
+    categories: [["Hot drinks", 18900, 19000], ["Cold drinks", 6100, 6500], ["Pastries", 9800, 10000], ["Breakfast", 6400, 7000]],
+    lowStock: [["Arabica coffee beans (1 kg bags)", 5, 7]],
+    slow: [],
+    campaign: { name: "Loyalty card relaunch", dates: "1 to 28 Nov", spend: 900, reach: 7400, reachPlan: 8000, sales: 3100, salesPlan: 3000 },
+    expenses: [12900, 12500], reports: [4, 4],
+    issues: [
+      ["Inventory", "Milk used is 18% higher than the recipes allow for the drinks sold. This could be waste, a recipe change, or a stock count error."],
+      ["Finance", "A petty cash payment of $180 on 26 Nov has no receipt attached."]
+    ],
+    drivers: [
+      "Sales are steady week to week; the gap is small (−3%) and spread across categories.",
+      "Breakfast is the weakest category (−9% against target)."
+    ],
+    checks: [["Inventory", "Recount milk stock and compare it with recipe usage"], ["Finance", "Attach the missing receipt for 26 Nov"], ["Outlet team", "Review the breakfast menu and morning staffing"]],
+    lastYearNote: "Up on last year, mainly from hot drinks after the loyalty card relaunch."
+  },
+  {
+    id: "burger-waterfront", name: "Waterfront Mall · Burger kitchen", type: "Food & beverage",
+    sales: 57400, target: 70000, lastYear: 66000,
+    weekly: [17800, 15200, 12600, 11800],
+    categories: [["Dine-in", 26100, 29000], ["Delivery apps", 18300, 28000], ["Takeaway", 13000, 13000]],
+    lowStock: [["Brioche buns", 140, 520], ["Cheddar slices", 300, 700]],
+    slow: [],
+    campaign: { name: "Combo deal (delivery apps)", dates: "1 to 8 Nov (ended early)", spend: 1200, reach: 18000, reachPlan: 40000, sales: 2600, salesPlan: 7000 },
+    expenses: [21400, 21000], reports: [2, 4],
+    issues: [
+      ["Sales", "Delivery-app sales for 14 to 16 Nov (about $2,100) are missing from the ERP. The real gap may be smaller than it looks."],
+      ["Outlet team", "Two of the four weekly sales reports were sent 3 days late."]
+    ],
+    drivers: [
+      "Delivery-app sales are 35% below target, and they make up most of the gap.",
+      "The combo deal on delivery apps ended on 8 Nov, and sales dropped every week after it.",
+      "About $2,100 of delivery sales is missing from the ERP, so part of the gap may be a reporting problem, not lost sales."
+    ],
+    checks: [["Sales", "Load the missing delivery-app sales for 14 to 16 Nov"], ["Marketing", "Decide whether to restart the combo deal"], ["Outlet team", "Check whether a new competitor opened nearby"]],
+    lastYearNote: "Last November had a delivery promotion running all month."
+  },
+  {
+    id: "lifestyle-hills", name: "Hills Centre · Home & lifestyle", type: "Lifestyle",
+    sales: 63800, target: 62500, lastYear: 60100,
+    weekly: [15100, 15600, 16200, 16900],
+    categories: [["Kitchen & dining", 22400, 21000], ["Home fragrance", 9100, 11500], ["Textiles", 17800, 16500], ["Gifts", 14500, 13500]],
+    lowStock: [["Stoneware mugs, set of 4", 8, 10]],
+    slow: [["Scented candles, winter range", 140, 6]],
+    campaign: { name: "Gift guide (social + in-store)", dates: "10 to 28 Nov", spend: 1600, reach: 26000, reachPlan: 25000, sales: 5200, salesPlan: 5000 },
+    expenses: [14900, 15000], reports: [4, 4], issues: [],
+    drivers: [
+      "Sales are 2% above target and rising every week as gift shopping starts.",
+      "Home fragrance is the one weak area (−21%): 140 winter candles are in stock and only 6 sold this month."
+    ],
+    checks: [["Merchandising", "Move the winter candles to the gift display, or offer a bundle price"], ["Inventory", "Reorder stoneware mug sets"]],
+    lastYearNote: "Up on last year, led by textiles and gifts."
+  },
+  {
+    id: "bakery-airport", name: "Airport Road · Bakery", type: "Food & beverage",
+    sales: 33500, target: 36000, lastYear: 35200,
+    weekly: [8600, 8300, 8400, 8200],
+    categories: [["Bread", 12100, 12500], ["Pastries", 11800, 13500], ["Cakes & orders", 9600, 10000]],
+    lowStock: [["Butter (catering packs)", 12, 30]],
+    slow: [],
+    campaign: { name: "None this month", dates: "", spend: 0, reach: 0, reachPlan: 0, sales: 0, salesPlan: 0 },
+    expenses: [11900, 10500], reports: [4, 4],
+    issues: [
+      ["Inventory", "The damaged goods report shows 4.1% of products thrown away, double the 2% standard."]
+    ],
+    drivers: [
+      "Sales are 7% below target, mostly in pastries (−13%).",
+      "Costs are 13% over budget, from overtime and a flour price increase.",
+      "Waste is double the standard, which points to over-production of pastries."
+    ],
+    checks: [["Outlet team", "Match the pastry production plan to the actual sales by day"], ["Finance", "Review the overtime hours for November"], ["Inventory", "Investigate the damaged goods figure"]],
+    lastYearNote: "Down on last year; no campaign ran this month, while last November had a cake pre-order promotion."
+  }
+];
+const WEEKS = ["Week 1", "Week 2", "Week 3", "Week 4"];
+
+// ---------- Helpers ----------
+const $ = id => document.getElementById(id);
+const money = n => "$" + Math.round(n).toLocaleString("en-US");
+const pct = (a, b) => (a - b) / b;
+const fmtPct = p => (p > 0 ? "+" : p < 0 ? "−" : "") + Math.abs(Math.round(p * 100)) + "%";
+const cls = p => p < -0.005 ? "neg" : p > 0.005 ? "pos" : "";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const daysLeft = (onHand, perWeek) => Math.max(0, Math.round(onHand / (perWeek / 7)));
+const fast = new URLSearchParams(location.search).has("fast");
+
+// The group view adds every outlet together.
+const GROUP = (() => {
+  const sum = f => OUTLETS.reduce((s, o) => s + f(o), 0);
+  return {
+    id: "group", name: "All outlets (group view)", type: "Group", group: true,
+    sales: sum(o => o.sales), target: sum(o => o.target), lastYear: sum(o => o.lastYear),
+    weekly: WEEKS.map((_, i) => sum(o => o.weekly[i])),
+    lowStock: OUTLETS.flatMap(o => o.lowStock.map(s => [s[0] + " (" + o.name.split(" · ")[0] + ")", s[1], s[2]])),
+    issues: OUTLETS.flatMap(o => o.issues.map(i => [i[0], i[1], o.name])),
+    expenses: [sum(o => o.expenses[0]), sum(o => o.expenses[1])],
+    reports: [sum(o => o.reports[0]), sum(o => o.reports[1])]
+  };
+})();
+const ALL = [GROUP, ...OUTLETS];
+let current = OUTLETS[0];
+
+// ---------- Dashboard ----------
+function renderPicker() {
+  const sel = $("outlet");
+  sel.innerHTML = ALL.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("");
+  sel.value = current.id;
+  sel.addEventListener("change", () => selectOutlet(sel.value));
+}
+
+function renderKpis(o) {
+  const gap = pct(o.sales, o.target);
+  const exp = pct(o.expenses[0], o.expenses[1]);
+  const late = o.reports[1] - o.reports[0];
+  const issues = o.issues.length + late;
+  const fill = Math.min(100, Math.round(o.sales / o.target * 100));
+  $("kpis").innerHTML = `
+    <div class="card kpi"><div class="label">Sales this month</div>
+      <div class="value num">${money(o.sales)}</div>
+      <div class="sub num">of ${money(o.target)} target</div>
+      <div class="bar"><i style="width:${fill}%"></i></div></div>
+    <div class="card kpi"><div class="label">Gap to target</div>
+      <div class="value num ${cls(gap)}">${fmtPct(gap)}</div>
+      <div class="sub num">${gap < 0 ? money(o.target - o.sales) + " short" : money(o.sales - o.target) + " ahead"} · ${fmtPct(pct(o.sales, o.lastYear))} vs last year</div></div>
+    <div class="card kpi"><div class="label">Low-stock alerts</div>
+      <div class="value num">${o.lowStock.length}</div>
+      <div class="sub">${o.lowStock.length ? "items under 7 days of stock" : "stock levels healthy"}</div></div>
+    <div class="card kpi"><div class="label">Data checks</div>
+      <div class="value num">${issues ? issues : "Clear"}</div>
+      <div class="sub">${issues ? `<span class="tag ${issues > 1 ? "bad" : "warn"}">${issues} to fix</span> before reporting` : `<span class="tag ok">All reconciled</span>`}</div>
+      <div class="sub num">Costs ${fmtPct(exp)} vs budget</div></div>`;
+}
+
+function renderChart(o) {
+  const W = 420, H = 230, padL = 46, padB = 28, padT = 10;
+  let labels, values, targets;
+  if (o.group) {
+    $("chartTitle").textContent = "Each outlet against its target";
+    labels = ["Fashion DT", "Fashion WM", "Café", "Burger", "Lifestyle", "Bakery"];
+    values = OUTLETS.map(x => x.sales / x.target * 100);
+    targets = OUTLETS.map(() => 100);
+  } else {
+    $("chartTitle").textContent = "Weekly sales vs target";
+    labels = WEEKS.map(w => w.replace("Week ", "Wk "));
+    values = o.weekly;
+    targets = o.weekly.map(() => o.target / 4);
+  }
+  const max = Math.max(...values, ...targets) * 1.12;
+  const n = values.length, slot = (W - padL) / n, bw = Math.min(46, slot * 0.55);
+  const y = v => padT + (H - padT - padB) * (1 - v / max);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => max * t);
+  const tickLabel = v => o.group ? Math.round(v) + "%" : "$" + Math.round(v / 1000) + "k";
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc($("chartTitle").textContent)}">`;
+  ticks.forEach(t => { svg += `<line x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="#E6EBE6"/><text x="${padL - 6}" y="${y(t) + 4}" font-size="12" text-anchor="end" fill="#63736C">${tickLabel(t)}</text>`; });
+  values.forEach((v, i) => {
+    const x = padL + slot * i + (slot - bw) / 2;
+    const under = v < targets[i];
+    svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${under ? "#202C2A" : "#2F7A55"}"><title>${labels[i]}: ${o.group ? Math.round(v) + "% of target" : money(v)}</title></rect>`;
+    svg += `<line x1="${x - 5}" x2="${x + bw + 5}" y1="${y(targets[i])}" y2="${y(targets[i])}" stroke="#D85437" stroke-width="2.5"/>`;
+    svg += `<text x="${x + bw / 2}" y="${H - 8}" font-size="12" text-anchor="middle" fill="#63736C">${esc(labels[i])}</text>`;
+  });
+  svg += `</svg>`;
+  $("chart").innerHTML = svg;
+  $("legend").innerHTML = `<span>${o.group ? "Sales as % of target (green: ahead)" : "Actual sales (green: ahead)"}</span><span class="t">${o.group ? "Target (100%)" : "Weekly target"}</span>`;
+}
+
+function renderTable(o) {
+  if (o.group) {
+    $("tableTitle").textContent = "Outlets ranked by gap";
+    const rows = [...OUTLETS].sort((a, b) => pct(a.sales, a.target) - pct(b.sales, b.target));
+    $("table").innerHTML = `<tr><th>Outlet</th><th>Sales</th><th>vs target</th></tr>` + rows.map(r => {
+      const p = pct(r.sales, r.target);
+      return `<tr><td>${esc(r.name)}</td><td class="num">${money(r.sales)}</td><td class="num ${cls(p)}">${fmtPct(p)}</td></tr>`;
+    }).join("");
+  } else {
+    $("tableTitle").textContent = "Sales by category";
+    $("table").innerHTML = `<tr><th>Category</th><th>Sales</th><th>vs target</th></tr>` + o.categories.map(c => {
+      const p = pct(c[1], c[2]);
+      return `<tr><td>${esc(c[0])}</td><td class="num">${money(c[1])}</td><td class="num ${cls(p)}">${fmtPct(p)}</td></tr>`;
+    }).join("");
+  }
+}
+
+// ---------- Actions tracker: assistant suggests → department validates → manager approves ----------
+const actions = [];
+function addAction(outlet, dept, text) {
+  if (actions.some(a => a.text === text && a.outlet === outlet)) return false;
+  const a = { outlet, dept, text, stage: 1 };
+  actions.unshift(a);
+  renderTracker();
+  setTimeout(() => { a.stage = 2; renderTracker(); }, fast ? 300 : 2600);
+  return true;
+}
+function renderTracker() {
+  const t = $("tracker");
+  if (!actions.length) return;
+  const label = a => a.stage === 1 ? `Sent to ${a.dept} · waiting for them to check`
+    : a.stage === 2 ? `${a.dept} confirmed the finding · waiting for manager approval`
+    : `Approved · assigned to the outlet manager · being tracked`;
+  t.innerHTML = actions.map((a, i) => `
+    <div class="act">
+      <div><div class="what">${esc(a.text)}</div><div class="who">${esc(a.outlet)} · ${label(a)}</div></div>
+      <div>${a.stage === 2 ? `<button class="btn" data-approve="${i}">Approve</button>` : a.stage === 3 ? `<span class="tag ok">Approved</span>` : `<span class="tag warn">Checking</span>`}</div>
+      <div class="steps" aria-hidden="true"><i class="on"></i><i class="${a.stage >= 2 ? "on" : ""}"></i><i class="${a.stage >= 3 ? "on" : ""}"></i></div>
+    </div>`).join("");
+  t.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () => { actions[+b.dataset.approve].stage = 3; renderTracker(); }));
+}
+
+// ---------- Assistant: understands the question, reads the figures, writes the answer ----------
+const QUESTIONS = {
+  outlet: [
+    ["why", "Why are sales below target?"],
+    ["stock", "Which products need restocking?"],
+    ["campaign", "How did the marketing campaign perform?"],
+    ["data", "Any data issues before the report?"],
+    ["compare", "How do we compare with last year?"],
+    ["report", "Draft this month's management report"],
+    ["next", "What should we do next?"]
+  ],
+  group: [
+    ["attention", "Which outlets need attention?"],
+    ["data", "Any data issues across the outlets?"],
+    ["stock", "Where are we running low on stock?"],
+    ["report", "Draft the group management report"]
+  ]
+};
+
+function intentOf(text, o) {
+  const t = text.toLowerCase();
+  const has = words => words.some(w => t.includes(w));
+  if (has(["report", "summary", "summarise", "summarize", "draft", "write up"])) return "report";
+  if (has(["issue", "discrepanc", "error", "missing", "mismatch", "data quality", "reconcil", "late", "receipt", "wrong"])) return "data";
+  if (has(["stock", "restock", "inventory", "reorder", "run out", "running out", "out of stock", "running low", "sold out", "restock", "shortage", "slow", "candle", "jeans"])) return "stock";
+  if (has(["campaign", "marketing", "promotion", "promo", "advert", "instagram", "social", "reach"])) return "campaign";
+  if (has(["last year", "previous year", "compare", "year on year", "growth", "2025"])) return "compare";
+  if (has(["next", "should we", "recommend", "action", "fix", "improve", "plan"])) return o.group ? "attention" : "next";
+  if (has(["which outlet", "attention", "worst", "best", "rank", "all outlets", "group"])) return o.group ? "attention" : "why";
+  if (has(["why", "below", "above", "target", "sales", "drop", "decline", "down", "gap", "perform", "doing", "how are"])) return o.group ? "attention" : "why";
+  if (has(["cost", "expense", "budget", "spend", "overtime"])) return "costs";
+  return null;
+}
+
+const SOURCES = {
+  why: ["Sales (Odoo POS)", "Targets (yearly plan)", "Inventory (internal ERP)", "Marketing results"],
+  stock: ["Inventory (internal ERP)", "Sales (Odoo POS)"],
+  campaign: ["Marketing results", "Sales (Odoo POS)"],
+  data: ["Sales (Odoo POS)", "Inventory (internal ERP)", "Finance", "Report submissions"],
+  compare: ["Sales (Odoo POS)", "Last year's results"],
+  report: ["Sales", "Inventory", "Finance", "Marketing", "Targets"],
+  next: ["Findings above", "Department owners"],
+  attention: ["All outlet reports", "Targets (yearly plan)"],
+  costs: ["Finance", "Budget"]
+};
+const STEPS = {
+  why: ["Reading November sales and targets", "Breaking the gap down by category and week", "Checking stock and campaign data for patterns"],
+  stock: ["Reading stock on hand", "Comparing with this month's sales rate"],
+  campaign: ["Reading campaign results", "Linking campaign to sales"],
+  data: ["Reconciling sales, stock and finance records", "Checking report submission dates"],
+  compare: ["Reading last year's November", "Comparing like for like"],
+  report: ["Consolidating sales, stock, finance and marketing", "Comparing with targets and last year", "Drafting the report"],
+  next: ["Collecting the findings", "Matching each one to a department"],
+  attention: ["Consolidating all six outlet reports", "Ranking outlets by gap to target"],
+  costs: ["Reading costs and budget"]
+};
+
+function answer(intent, o) {
+  const gap = pct(o.sales, o.target);
+  const short = o.target - o.sales;
+  const out = { html: "", actions: [], note: "" };
+  const L = items => "<ul>" + items.map(i => `<li>${i}</li>`).join("") + "</ul>";
+  const stockLines = list => [...list].sort((a, b) => daysLeft(a[1], a[2]) - daysLeft(b[1], b[2]))
+    .map(s => `<b>${esc(s[0])}</b>: ${s[1]} left, selling about ${s[2]} a week, so about <b>${daysLeft(s[1], s[2])} days</b> of stock.`);
+
+  switch (intent) {
+    case "why": {
+      const cats = [...o.categories].map(c => [c[0], c[1], c[2], pct(c[1], c[2])]).sort((a, b) => a[3] - b[3]);
+      if (gap < 0) {
+        out.html = `<p>Sales at <b>${esc(o.name)}</b> are <b>${money(o.sales)}</b>, which is <b class="neg">${fmtPct(gap)}</b> against the ${money(o.target)} target: a <b>${money(short)}</b> gap.</p>
+          <h3>Where the gap is</h3>${L(cats.filter(c => c[3] < 0).map(c => `${esc(c[0])}: ${money(c[1])} against ${money(c[2])} (<span class="neg">${fmtPct(c[3])}</span>)`))}
+          <h3>Patterns in the data</h3>${L(o.drivers.map(esc))}`;
+        out.note = "These are patterns, not confirmed causes. The departments below should check them before any action is taken.";
+      } else {
+        out.html = `<p>Good news: <b>${esc(o.name)}</b> is <b class="pos">${fmtPct(gap)}</b> above target, at ${money(o.sales)} against ${money(o.target)}.</p>
+          <h3>What drove it</h3>${L(o.drivers.map(esc))}`;
+        out.note = "Worth sharing what worked with the other outlets.";
+      }
+      out.actions = o.checks;
+      break;
+    }
+    case "stock": {
+      const list = o.lowStock;
+      out.html = list.length
+        ? `<p>${list.length} item${list.length > 1 ? "s are" : " is"} running low${o.group ? " across the group" : ` at <b>${esc(o.name)}</b>`}:</p>${L(stockLines(list))}`
+        : `<p>No items are under a week of stock.</p>`;
+      if (!o.group && o.slow.length) out.html += `<h3>Moving too slowly</h3>${L(o.slow.map(s => `<b>${esc(s[0])}</b>: ${s[1]} in stock, only ${s[2]} sold this month.`))}`;
+      if (!o.group && list.length) out.actions = [["Inventory", `Reorder ${list[0][0].toLowerCase()} (${daysLeft(list[0][1], list[0][2])} days left)`]];
+      out.note = "I can draft a reorder or a transfer between outlets, but I never place orders myself. The buying team approves.";
+      break;
+    }
+    case "campaign": {
+      const c = o.campaign;
+      if (!c.spend) { out.html = `<p>No marketing campaign ran at <b>${esc(o.name)}</b> this month.</p><p>${esc(o.lastYearNote)}</p>`; out.actions = [["Marketing", "Plan a December campaign for this outlet"]]; break; }
+      const reachP = pct(c.reach, c.reachPlan), salesP = pct(c.sales, c.salesPlan);
+      out.html = `<p><b>${esc(c.name)}</b> ran ${esc(c.dates)}.</p>${L([
+        `Spend: <b>${money(c.spend)}</b>`,
+        `Reach: <b>${c.reach.toLocaleString("en-US")}</b> people against a plan of ${c.reachPlan.toLocaleString("en-US")} (<span class="${cls(reachP)}">${fmtPct(reachP)}</span>)`,
+        `Sales linked to the campaign: <b>${money(c.sales)}</b> against ${money(c.salesPlan)} expected (<span class="${cls(salesP)}">${fmtPct(salesP)}</span>)`,
+        `Return: <b>$${(c.sales / c.spend).toFixed(2)}</b> of sales for every $1 spent`])}`;
+      out.html += salesP < 0 ? `<p>The campaign under-delivered. That is one possible reason for the sales gap, alongside the stock and category patterns.</p>` : `<p>The campaign beat its plan.</p>`;
+      out.actions = salesP < 0 ? [["Marketing", `Review the "${c.name}" results and adjust the next campaign`]] : [["Marketing", `Reuse the "${c.name}" set-up at other outlets`]];
+      break;
+    }
+    case "data": {
+      const late = o.reports[1] - o.reports[0];
+      const items = o.issues.map(i => `<b>${esc(i[0])}${o.group ? " · " + esc(i[2]) : ""}</b>: ${esc(i[1])}`);
+      if (!o.group && late && !o.issues.some(i => /late/.test(i[1]))) items.push(`<b>Outlet team</b>: ${late} weekly report${late > 1 ? "s were" : " was"} sent late.`);
+      out.html = items.length
+        ? `<p>I found <b>${items.length} issue${items.length > 1 ? "s" : ""}</b> to fix before the report goes to management:</p>${L(items)}`
+        : `<p>No issues found. All ${o.reports[1]} weekly reports arrived on time, and sales, stock and finance records match.</p>`;
+      out.actions = (o.group ? o.issues.map(i => [i[0], `${i[2]}: ${i[1].split(".")[0]}`]) : o.issues.map(i => [i[0], i[1].split(".")[0]])).slice(0, 3);
+      out.note = items.length ? "Each issue goes to the department that owns the data, so they correct it at the source." : "";
+      break;
+    }
+    case "compare": {
+      const ly = pct(o.sales, o.lastYear);
+      out.html = `<p>November sales are <b>${money(o.sales)}</b>, against <b>${money(o.lastYear)}</b> last November: <b class="${cls(ly)}">${fmtPct(ly)}</b>.</p><p>${esc(o.lastYearNote || "")}</p>`;
+      break;
+    }
+    case "costs": {
+      const e = pct(o.expenses[0], o.expenses[1]);
+      out.html = `<p>Costs this month are <b>${money(o.expenses[0])}</b> against a budget of ${money(o.expenses[1])} (<b class="${e > 0 ? "neg" : "pos"}">${fmtPct(e)}</b>).</p>`;
+      if (o.id === "bakery-airport") out.html += `<p>The overspend comes from overtime and a flour price increase.</p>`;
+      break;
+    }
+    case "attention": {
+      const ranked = [...OUTLETS].sort((a, b) => pct(a.sales, a.target) - pct(b.sales, b.target));
+      const behind = ranked.filter(r => pct(r.sales, r.target) < 0);
+      out.html = `<p>Across the six outlets, sales are <b>${money(GROUP.sales)}</b> against <b>${money(GROUP.target)}</b> (<b class="${cls(pct(GROUP.sales, GROUP.target))}">${fmtPct(pct(GROUP.sales, GROUP.target))}</b>). ${behind.length} outlets are behind target.</p>
+        <h3>Needs attention first</h3>${L(behind.slice(0, 3).map(r => `<b>${esc(r.name)}</b> (<span class="neg">${fmtPct(pct(r.sales, r.target))}</span>): ${esc(r.drivers[0])}`))}
+        <h3>Doing well</h3>${L(ranked.filter(r => pct(r.sales, r.target) >= 0).map(r => `<b>${esc(r.name)}</b> (<span class="pos">${fmtPct(pct(r.sales, r.target))}</span>)`))}`;
+      out.note = "Pick an outlet from the list above to see the detail behind each one.";
+      out.actions = behind.slice(0, 2).map(r => [r.checks[0][0], `${r.name}: ${r.checks[0][1]}`]);
+      break;
+    }
+    case "report": {
+      if (o.group) {
+        const ranked = [...OUTLETS].sort((a, b) => pct(a.sales, a.target) - pct(b.sales, b.target));
+        out.html = `<h3>Group management report · November 2026 (draft)</h3>
+          <p><b>Headline:</b> group sales of ${money(o.sales)} are ${fmtPct(pct(o.sales, o.target))} against target and ${fmtPct(pct(o.sales, o.lastYear))} on last year.</p>
+          <h3>By outlet</h3>${L(ranked.map(r => `${esc(r.name)}: ${money(r.sales)} (<span class="${cls(pct(r.sales, r.target))}">${fmtPct(pct(r.sales, r.target))}</span>)`))}
+          <h3>Data quality</h3><p>${o.issues.length} open issues across ${new Set(o.issues.map(i => i[2])).size} outlets; ${o.reports[1] - o.reports[0]} of ${o.reports[1]} weekly reports arrived late.</p>
+          <h3>Recommended focus</h3>${L(ranked.slice(0, 2).map(r => `${esc(r.name)}: ${esc(r.checks[0][1])}`))}`;
+      } else {
+        const ly = pct(o.sales, o.lastYear), e = pct(o.expenses[0], o.expenses[1]);
+        out.html = `<h3>Management report · ${esc(o.name)} · November 2026 (draft)</h3>
+          <p><b>Headline:</b> sales of ${money(o.sales)} are <b class="${cls(gap)}">${fmtPct(gap)}</b> against the ${money(o.target)} target and ${fmtPct(ly)} on last year.</p>
+          <h3>Performance</h3>${L(o.drivers.map(esc))}
+          <h3>Stock</h3><p>${o.lowStock.length ? `${o.lowStock.length} low-stock alert${o.lowStock.length > 1 ? "s" : ""}; most urgent: ${esc(o.lowStock[0][0])}.` : "No low-stock alerts."}${o.slow.length ? ` Slow mover: ${esc(o.slow[0][0])}.` : ""}</p>
+          <h3>Marketing</h3><p>${o.campaign.spend ? `${esc(o.campaign.name)}: ${money(o.campaign.sales)} of linked sales against ${money(o.campaign.salesPlan)} expected.` : "No campaign this month."}</p>
+          <h3>Costs and data quality</h3><p>Costs ${fmtPct(e)} against budget. ${o.issues.length ? o.issues.length + " data issue" + (o.issues.length > 1 ? "s" : "") + " to resolve." : "All records reconciled."}</p>
+          <h3>Recommended actions (for approval)</h3>${L(o.checks.map(c => `<b>${esc(c[0])}</b>: ${esc(c[1])}`))}`;
+      }
+      out.note = "Draft only. It goes to the departments to check the figures, then to management for approval.";
+      out.actions = [["Department heads", `Validate the November report for ${o.group ? "the group" : o.name}`]];
+      break;
+    }
+    case "next": {
+      out.html = `<p>Based on this month's figures for <b>${esc(o.name)}</b>, here is what I suggest, each with the department that should own it:</p>${L(o.checks.map(c => `<b>${esc(c[0])}</b>: ${esc(c[1])}`))}`;
+      out.note = "I don't make these decisions. Send each one to its department to check; the manager approves the final action.";
+      out.actions = o.checks;
+      break;
+    }
+    default: {
+      const qs = QUESTIONS[o.group ? "group" : "outlet"].map(q => q[1]);
+      out.html = `<p>In this prototype I can answer questions about sales against target, stock, marketing, data quality, last year, costs, and I can draft the management report.</p><p>Try: ${qs.slice(0, 3).map(q => `“${esc(q)}”`).join(", ")}.</p>`;
+    }
+  }
+  return out;
+}
+
+// ---------- Chat ----------
+let busy = false;
+function bubble(cls, html) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.innerHTML = html;
+  $("msgs").appendChild(d);
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+  return d;
+}
+
+async function typeInto(el, html) {
+  if (fast) { el.innerHTML = html; return; }
+  const tokens = html.match(/<[^>]+>|\s+|[^<\s]+/g) || [];
+  let shown = "";
+  for (let i = 0; i < tokens.length; i++) {
+    shown += tokens[i];
+    if (tokens[i][0] === "<" || /^\s+$/.test(tokens[i])) continue;
+    el.innerHTML = shown;
+    $("msgs").scrollTop = $("msgs").scrollHeight;
+    await sleep(14 + Math.random() * 18);
+  }
+  el.innerHTML = html;
+}
+
+async function ask(text) {
+  if (busy || !text.trim()) return;
+  busy = true;
+  setChips(true);
+  const o = current;
+  bubble("me", esc(text));
+  const intent = intentOf(text, o);
+  const box = bubble("ai", "");
+  const steps = STEPS[intent] || ["Reading your question"];
+  box.innerHTML = `<div class="thinking">${steps.map(s => `<div>${esc(s)}</div>`).join("")}</div>`;
+  const rows = box.querySelectorAll(".thinking div");
+  for (const r of rows) { await sleep(fast ? 0 : 450 + Math.random() * 250); r.classList.add("done"); }
+  await sleep(fast ? 0 : 250);
+  const a = answer(intent, o);
+  const body = document.createElement("div");
+  box.innerHTML = "";
+  box.appendChild(body);
+  await typeInto(body, a.html);
+  if (a.note) box.insertAdjacentHTML("beforeend", `<div class="note">${esc(a.note)}</div>`);
+  if (intent) box.insertAdjacentHTML("beforeend", `<div class="sources">${(SOURCES[intent] || []).map(s => `<span>${esc(s)}</span>`).join("")}</div>`);
+  if (a.actions.length) {
+    const row = document.createElement("div");
+    row.className = "msg-actions";
+    a.actions.forEach(([dept, txt]) => {
+      const b = document.createElement("button");
+      b.className = "btn ghost";
+      b.textContent = `Send to ${dept} to check`;
+      b.title = txt;
+      b.addEventListener("click", () => {
+        addAction(o.name, dept, txt);
+        b.disabled = true;
+        b.textContent = `Sent to ${dept}`;
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  }
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+  busy = false;
+  setChips(false);
+}
+
+function setChips(disabled) {
+  document.querySelectorAll(".chip, form.ask button").forEach(b => b.disabled = disabled);
+}
+
+function renderChips(o) {
+  const qs = QUESTIONS[o.group ? "group" : "outlet"].map(q => q[1]);
+  if (!o.group && pct(o.sales, o.target) >= 0) qs[0] = "Why are sales above target?";
+  $("chips").innerHTML = qs.map(q => `<button class="chip" type="button">${esc(q)}</button>`).join("");
+  $("chips").querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => ask(c.textContent)));
+}
+
+function greet(o) {
+  const gap = pct(o.sales, o.target);
+  const issues = o.issues.length + (o.reports[1] - o.reports[0]);
+  const parts = [];
+  if (o.lowStock.length) parts.push(`${o.lowStock.length} low-stock alert${o.lowStock.length > 1 ? "s" : ""}`);
+  if (issues) parts.push(`${issues} data issue${issues > 1 ? "s" : ""}`);
+  const found = parts.length ? ` I also found ${parts.join(" and ")}.` : " Stock and data checks are clear.";
+  bubble("ai", `<p>I've loaded November for <b>${esc(o.name)}</b>. Sales are <b class="${cls(gap)}">${Math.abs(Math.round(gap * 100))}% ${gap < 0 ? "below" : "above"}</b> target (${money(o.sales)} of ${money(o.target)}).${found}</p><p>What would you like to look into?</p>`);
+}
+
+function selectOutlet(id) {
+  current = ALL.find(o => o.id === id) || OUTLETS[0];
+  $("outlet").value = current.id;
+  renderKpis(current);
+  renderChart(current);
+  renderTable(current);
+  renderChips(current);
+  greet(current);
+}
+
+$("ask").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = $("q").value;
+  $("q").value = "";
+  ask(v);
+});
+
+renderPicker();
+selectOutlet(current.id);
+</script>
+</body>
+</html>
