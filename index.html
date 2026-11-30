@@ -170,6 +170,8 @@
     .two { grid-template-columns: minmax(0, 1fr); }
     .pad { padding: 14px; }
     .msgs, .chips, form.ask { padding-left: 14px; padding-right: 14px; }
+    /* The question row scrolls sideways on a phone: fade the right edge so it is clear there is more. */
+    .chips { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
     footer { padding: 6px 14px 24px; }
   }
   @media (prefers-reduced-motion: reduce) { .msgs { scroll-behavior: auto; } }
@@ -383,6 +385,16 @@ const GROUP = (() => {
   };
 })();
 const ALL = [GROUP, ...OUTLETS];
+
+// One list of data issues, used by the tile, the greeting, the data answer and the report, so the counts always agree.
+// A late weekly report counts as an issue only if the outlet's issues don't already mention it.
+function dataIssues(o) {
+  if (o.group) return OUTLETS.flatMap(dataIssues);
+  const list = o.issues.map(i => [i[0], i[1], o.name]);
+  const late = o.reports[1] - o.reports[0];
+  if (late && !o.issues.some(i => /late/.test(i[1]))) list.push(["Outlet team", `${late} weekly report${late > 1 ? "s were" : " was"} sent late.`, o.name]);
+  return list;
+}
 let current = OUTLETS[0];
 
 // ---------- Dashboard ----------
@@ -396,8 +408,7 @@ function renderPicker() {
 function renderKpis(o) {
   const gap = pct(o.sales, o.target);
   const exp = pct(o.expenses[0], o.expenses[1]);
-  const late = o.reports[1] - o.reports[0];
-  const issues = o.issues.length + late;
+  const issues = dataIssues(o).length;
   const fill = Math.min(100, Math.round(o.sales / o.target * 100));
   $("kpis").innerHTML = `
     <div class="card kpi"><div class="label">Sales this month</div>
@@ -430,10 +441,14 @@ function renderChart(o) {
     values = o.weekly;
     targets = o.weekly.map(() => o.target / 4);
   }
-  const max = Math.max(...values, ...targets) * 1.12;
+  // Round axis steps (25%, $10k...) so the scale reads cleanly.
+  const raw = Math.max(...values, ...targets) * 1.05;
+  const p10 = 10 ** Math.floor(Math.log10(raw / 5));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p10).find(s => s >= raw / 5);
+  const max = Math.ceil(raw / step) * step;
   const n = values.length, slot = (W - padL) / n, bw = Math.min(46, slot * 0.55);
   const y = v => padT + (H - padT - padB) * (1 - v / max);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => max * t);
+  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
   const tickLabel = v => o.group ? Math.round(v) + "%" : "$" + Math.round(v / 1000) + "k";
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc($("chartTitle").textContent)}">`;
   ticks.forEach(t => { svg += `<line x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="#E6EBE6"/><text x="${padL - 6}" y="${y(t) + 4}" font-size="12" text-anchor="end" fill="#63736C">${tickLabel(t)}</text>`; });
@@ -514,8 +529,9 @@ const QUESTIONS = {
 function intentOf(text, o) {
   const t = text.toLowerCase();
   const has = words => words.some(w => t.includes(w));
-  if (has(["report", "summary", "summarise", "summarize", "draft", "write up"])) return "report";
+  // Data words first: "Any data issues before the report?" is about the data, not a request for the report.
   if (has(["issue", "discrepanc", "error", "missing", "mismatch", "data quality", "reconcil", "late", "receipt", "wrong"])) return "data";
+  if (has(["report", "summary", "summarise", "summarize", "draft", "write up"])) return "report";
   if (has(["stock", "restock", "inventory", "reorder", "run out", "running out", "out of stock", "running low", "sold out", "restock", "shortage", "slow", "candle", "jeans"])) return "stock";
   if (has(["campaign", "marketing", "promotion", "promo", "advert", "instagram", "social", "reach"])) return "campaign";
   if (has(["last year", "previous year", "compare", "year on year", "growth", "2025"])) return "compare";
@@ -584,6 +600,17 @@ function answer(intent, o) {
       break;
     }
     case "campaign": {
+      if (o.group) {
+        const ran = OUTLETS.filter(x => x.campaign.spend);
+        const spend = ran.reduce((s, x) => s + x.campaign.spend, 0), linked = ran.reduce((s, x) => s + x.campaign.sales, 0);
+        out.html = `<p>${ran.length} of the six outlets ran a campaign this month: <b>${money(spend)}</b> spent, <b>${money(linked)}</b> of linked sales.</p>${L(ran.map(x => {
+          const sp = pct(x.campaign.sales, x.campaign.salesPlan);
+          return `<b>${esc(x.name)}</b>: ${esc(x.campaign.name)}, ${money(x.campaign.sales)} against ${money(x.campaign.salesPlan)} expected (<span class="${cls(sp)}">${fmtPct(sp)}</span>)`;
+        }))}`;
+        out.note = "Pick an outlet from the list above to see the detail behind each campaign.";
+        out.actions = [["Marketing", "Compare the campaigns that beat plan with the ones that missed, before planning December"]];
+        break;
+      }
       const c = o.campaign;
       if (!c.spend) { out.html = `<p>No marketing campaign ran at <b>${esc(o.name)}</b> this month.</p><p>${esc(o.lastYearNote)}</p>`; out.actions = [["Marketing", "Plan a December campaign for this outlet"]]; break; }
       const reachP = pct(c.reach, c.reachPlan), salesP = pct(c.sales, c.salesPlan);
@@ -597,13 +624,12 @@ function answer(intent, o) {
       break;
     }
     case "data": {
-      const late = o.reports[1] - o.reports[0];
-      const items = o.issues.map(i => `<b>${esc(i[0])}${o.group ? " · " + esc(i[2]) : ""}</b>: ${esc(i[1])}`);
-      if (!o.group && late && !o.issues.some(i => /late/.test(i[1]))) items.push(`<b>Outlet team</b>: ${late} weekly report${late > 1 ? "s were" : " was"} sent late.`);
+      const list = dataIssues(o);
+      const items = list.map(i => `<b>${esc(i[0])}${o.group ? " · " + esc(i[2]) : ""}</b>: ${esc(i[1])}`);
       out.html = items.length
         ? `<p>I found <b>${items.length} issue${items.length > 1 ? "s" : ""}</b> to fix before the report goes to management:</p>${L(items)}`
         : `<p>No issues found. All ${o.reports[1]} weekly reports arrived on time, and sales, stock and finance records match.</p>`;
-      out.actions = (o.group ? o.issues.map(i => [i[0], `${i[2]}: ${i[1].split(".")[0]}`]) : o.issues.map(i => [i[0], i[1].split(".")[0]])).slice(0, 3);
+      out.actions = list.map(i => [i[0], (o.group ? i[2] + ": " : "") + i[1].split(".")[0]]).slice(0, 3);
       out.note = items.length ? "Each issue goes to the department that owns the data, so they correct it at the source." : "";
       break;
     }
@@ -634,7 +660,7 @@ function answer(intent, o) {
         out.html = `<h3>Group management report · November 2026 (draft)</h3>
           <p><b>Headline:</b> group sales of ${money(o.sales)} are ${fmtPct(pct(o.sales, o.target))} against target and ${fmtPct(pct(o.sales, o.lastYear))} on last year.</p>
           <h3>By outlet</h3>${L(ranked.map(r => `${esc(r.name)}: ${money(r.sales)} (<span class="${cls(pct(r.sales, r.target))}">${fmtPct(pct(r.sales, r.target))}</span>)`))}
-          <h3>Data quality</h3><p>${o.issues.length} open issues across ${new Set(o.issues.map(i => i[2])).size} outlets; ${o.reports[1] - o.reports[0]} of ${o.reports[1]} weekly reports arrived late.</p>
+          <h3>Data quality</h3><p>${dataIssues(o).length} open issues across ${new Set(dataIssues(o).map(i => i[2])).size} outlets; ${o.reports[1] - o.reports[0]} of ${o.reports[1]} weekly reports arrived late.</p>
           <h3>Recommended focus</h3>${L(ranked.slice(0, 2).map(r => `${esc(r.name)}: ${esc(r.checks[0][1])}`))}`;
       } else {
         const ly = pct(o.sales, o.lastYear), e = pct(o.expenses[0], o.expenses[1]);
@@ -643,7 +669,7 @@ function answer(intent, o) {
           <h3>Performance</h3>${L(o.drivers.map(esc))}
           <h3>Stock</h3><p>${o.lowStock.length ? `${o.lowStock.length} low-stock alert${o.lowStock.length > 1 ? "s" : ""}; most urgent: ${esc(o.lowStock[0][0])}.` : "No low-stock alerts."}${o.slow.length ? ` Slow mover: ${esc(o.slow[0][0])}.` : ""}</p>
           <h3>Marketing</h3><p>${o.campaign.spend ? `${esc(o.campaign.name)}: ${money(o.campaign.sales)} of linked sales against ${money(o.campaign.salesPlan)} expected.` : "No campaign this month."}</p>
-          <h3>Costs and data quality</h3><p>Costs ${fmtPct(e)} against budget. ${o.issues.length ? o.issues.length + " data issue" + (o.issues.length > 1 ? "s" : "") + " to resolve." : "All records reconciled."}</p>
+          <h3>Costs and data quality</h3><p>Costs ${fmtPct(e)} against budget. ${dataIssues(o).length ? dataIssues(o).length + " data issue" + (dataIssues(o).length > 1 ? "s" : "") + " to resolve." : "All records reconciled."}</p>
           <h3>Recommended actions (for approval)</h3>${L(o.checks.map(c => `<b>${esc(c[0])}</b>: ${esc(c[1])}`))}`;
       }
       out.note = "Draft only. It goes to the departments to check the figures, then to management for approval.";
@@ -689,14 +715,27 @@ async function typeInto(el, html) {
   el.innerHTML = html;
 }
 
-async function ask(text) {
+async function ask(text, chipIntent) {
   if (busy || !text.trim()) return;
   busy = true;
   setChips(true);
+  try { await askInner(text, chipIntent); }
+  catch (err) {
+    console.warn(err);
+    bubble("ai", "<p>Sorry, I couldn't read that part of the data. Try another question.</p>");
+  } finally {
+    // Always free the assistant again, even if an answer failed.
+    busy = false;
+    setChips(false);
+  }
+}
+
+async function askInner(text, chipIntent) {
   const o = current;
   bubble("me", esc(text));
-  const intent = intentOf(text, o);
+  const intent = chipIntent || intentOf(text, o);
   const box = bubble("ai", "");
+  box.dataset.intent = intent || "none";
   const steps = STEPS[intent] || ["Reading your question"];
   box.innerHTML = `<div class="thinking">${steps.map(s => `<div>${esc(s)}</div>`).join("")}</div>`;
   const rows = box.querySelectorAll(".thinking div");
@@ -727,8 +766,6 @@ async function ask(text) {
     box.appendChild(row);
   }
   $("msgs").scrollTop = $("msgs").scrollHeight;
-  busy = false;
-  setChips(false);
 }
 
 function setChips(disabled) {
@@ -738,13 +775,15 @@ function setChips(disabled) {
 function renderChips(o) {
   const qs = QUESTIONS[o.group ? "group" : "outlet"].map(q => q[1]);
   if (!o.group && pct(o.sales, o.target) >= 0) qs[0] = "Why are sales above target?";
-  $("chips").innerHTML = qs.map(q => `<button class="chip" type="button">${esc(q)}</button>`).join("");
-  $("chips").querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => ask(c.textContent)));
+  const keys = QUESTIONS[o.group ? "group" : "outlet"].map(q => q[0]);
+  // Each chip carries its own question type, so it never depends on keyword matching.
+  $("chips").innerHTML = qs.map((q, i) => `<button class="chip" type="button" data-intent="${keys[i]}">${esc(q)}</button>`).join("");
+  $("chips").querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => ask(c.textContent, c.dataset.intent)));
 }
 
 function greet(o) {
   const gap = pct(o.sales, o.target);
-  const issues = o.issues.length + (o.reports[1] - o.reports[0]);
+  const issues = dataIssues(o).length;
   const parts = [];
   if (o.lowStock.length) parts.push(`${o.lowStock.length} low-stock alert${o.lowStock.length > 1 ? "s" : ""}`);
   if (issues) parts.push(`${issues} data issue${issues > 1 ? "s" : ""}`);
