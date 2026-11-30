@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23D85437%27/%3E%3Ctext x=%2716%27 y=%2721%27 font-family=%27Arial%27 font-weight=%27bold%27 font-size=%2713%27 fill=%27white%27 text-anchor=%27middle%27%3ERG%3C/text%3E%3C/svg%3E">
 <title>Retail Performance Assistant · Retail Group</title>
 <meta name="description" content="INFO200 prototype: an AI assistant that reads outlet performance data, explains gaps against target and drafts management reports. Fictional data.">
 <style>
@@ -439,7 +440,8 @@ function renderChart(o) {
   values.forEach((v, i) => {
     const x = padL + slot * i + (slot - bw) / 2;
     const under = v < targets[i];
-    svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${under ? "#202C2A" : "#2F7A55"}"><title>${labels[i]}: ${o.group ? Math.round(v) + "% of target" : money(v)}</title></rect>`;
+    svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${under ? "#202C2A" : "#2F7A55"}"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23D85437%27/%3E%3Ctext x=%2716%27 y=%2721%27 font-family=%27Arial%27 font-weight=%27bold%27 font-size=%2713%27 fill=%27white%27 text-anchor=%27middle%27%3ERG%3C/text%3E%3C/svg%3E">
+<title>${labels[i]}: ${o.group ? Math.round(v) + "% of target" : money(v)}</title></rect>`;
     svg += `<line x1="${x - 5}" x2="${x + bw + 5}" y1="${y(targets[i])}" y2="${y(targets[i])}" stroke="#D85437" stroke-width="2.5"/>`;
     svg += `<text x="${x + bw / 2}" y="${H - 8}" font-size="12" text-anchor="middle" fill="#63736C">${esc(labels[i])}</text>`;
   });
